@@ -73,8 +73,7 @@ jobs:
       - name: Smoke test unconfigured container startup (zero Eufy credentials)
         run: |
           TMP_DATA="$(mktemp -d)"
-          chmod 777 "${TMP_DATA}"
-          docker run -d --name e2p-smoke -p 127.0.0.1:18099:8099 -v "${TMP_DATA}:/data" eufy2protect:ci-smoke
+          docker run -d --name e2p-smoke --user "$(id -u):$(id -g)" -p 127.0.0.1:18099:8099 -v "${TMP_DATA}:/data" eufy2protect:ci-smoke
           trap 'docker logs e2p-smoke || true; docker rm -f e2p-smoke || true; rm -rf "${TMP_DATA}"' EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18099/api/health | grep -q '"ok": true'; then
