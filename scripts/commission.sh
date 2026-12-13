@@ -51,12 +51,17 @@ done
 
 log() { printf '[commission] %s\n' "$*"; }
 
+DRY_ARGS=()
+if [[ "${DRY_RUN}" == "true" ]]; then
+  DRY_ARGS=(--dry-run)
+fi
+
 if [[ "${STATUS_ONLY}" == "true" ]]; then
-  exec "${SCRIPT_DIR}/status.sh" --url "${API_URL}" ${DRY_RUN:+--dry-run}
+  exec "${SCRIPT_DIR}/status.sh" --url "${API_URL}" "${DRY_ARGS[@]}"
 fi
 
 log "=== Step 1: Preflight checks ==="
-"${SCRIPT_DIR}/doctor.sh" --dir "${INSTALL_DIR}" --url "${API_URL}" ${DRY_RUN:+--dry-run}
+"${SCRIPT_DIR}/doctor.sh" --dir "${INSTALL_DIR}" --url "${API_URL}" "${DRY_ARGS[@]}"
 
 log "=== Step 2: Provision deployment directory ==="
 if [[ "${DRY_RUN}" == "true" ]]; then

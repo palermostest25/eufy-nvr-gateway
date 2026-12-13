@@ -36,9 +36,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-
 run_report() {
   local ts arch cpus mem_mb docker_ok compose_ok ffmpeg_ok node_ok health_ok
   ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
