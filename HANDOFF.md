@@ -8,9 +8,14 @@
 - **Bundled Eufy bridge pinned:** `mega-yfue/ha-eufy-sdk-bridge` `0.7.2` (`350430b742a228f611a8b1b0fac9646b23f9b7fd`, Apache-2.0) — replaces archived `bropat/eufy-security-client` & `bropat/eufy-security-ws` (both archived 2026-09-12).
 - **Verified Keystone schema:** `seeARMS/keystone` `v0.1.14` (`4ca066110c893f0e68843fdf85976760f5e5582a`, Apache-2.0).
 - **Full lockfile:** [`upstream.lock`](upstream.lock)
-- **Container image / CI:**
-  - Local Docker daemon was unavailable in this off-site coding sandbox; container build (`linux/amd64`, `linux/arm64`), credential-free boot smoke test, and GHCR publish are automated in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/workflows/release.yml`](.github/workflows/release.yml).
-  - After pushing, check GitHub Actions runs at `https://github.com/palermostest25/eufy-nvr-gateway/actions` and pin the resulting immutable `@sha256:...` digest into `/opt/eufy2protect/.env` (`EUFY2PROTECT_IMAGE=...`).
+- **Container image & CI (verified green):**
+  - Published multi-arch (`linux/amd64`, `linux/arm64`) image with SBOM & provenance attestation:
+    `ghcr.io/palermostest25/eufy-nvr-gateway:0.8.0-eufy2protect@sha256:ef946aab7d65917c16b4e96c22bee678d3b7944bbaaf067335815368bfb5cd6f`
+  - Passing CI run (726 unit/integration tests + ShellCheck + secret scan + synthetic soak + Docker build + credential-free boot smoke test):
+    `https://github.com/palermostest25/eufy-nvr-gateway/actions/runs/49049654995`
+  - Passing Release Image (GHCR) run (`v0.8.0-eufy2protect`, built from `206b5ab1e7f808244ac8b4787e3cc2406ec4282c`):
+    `https://github.com/palermostest25/eufy-nvr-gateway/actions/runs/49049658477`
+  - Immutable digest is already pinned in `compose.yaml`, `.env.example`, and `upstream.lock`.
 
 ## 2. What Was Built & Verified Off-Site
 

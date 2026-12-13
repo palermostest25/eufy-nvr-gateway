@@ -70,6 +70,10 @@
     }
   },
   "containerAssets": {
+    "publishedImage": "ghcr.io/palermostest25/eufy-nvr-gateway:0.8.0-eufy2protect@sha256:ef946aab7d65917c16b4e96c22bee678d3b7944bbaaf067335815368bfb5cd6f",
+    "publishedPlatforms": ["linux/amd64", "linux/arm64"],
+    "publishedFromCommit": "206b5ab1e7f808244ac8b4787e3cc2406ec4282c",
+    "releaseWorkflowRun": "https://github.com/palermostest25/eufy-nvr-gateway/actions/runs/49049658477",
     "baseImage": "node:24-alpine",
     "interFont": {
       "version": "4.1",

@@ -13,8 +13,8 @@
 
 services:
   eufy2protect:
-    # Pin a specific released version tag or immutable digest (@sha256:...) in .env.
-    image: ${EUFY2PROTECT_IMAGE:-ghcr.io/palermostest25/eufy-nvr-gateway:0.8.0-eufy2protect}
+    # Pinned released version + immutable digest (linux/amd64, linux/arm64) from Release Image (GHCR) run 49049658477.
+    image: ${EUFY2PROTECT_IMAGE:-ghcr.io/palermostest25/eufy-nvr-gateway:0.8.0-eufy2protect@sha256:ef946aab7d65917c16b4e96c22bee678d3b7944bbaaf067335815368bfb5cd6f}
     # To build locally from this checkout instead of pulling GHCR, run: docker compose up -d --build
     build:
       context: .
