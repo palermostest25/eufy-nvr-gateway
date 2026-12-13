@@ -31,8 +31,8 @@ export const liveFrameTime = (arrival, previous, fps) => Math.max(arrival, previ
 export class Publisher {
   // audio: an AudioFeed, or null for a stream without sound. publish({ sdp, codec }): opens the stream
   // (StreamHub.publish) and returns its Publication: send(track, packet, startsKeyframe), media(), close().
-  constructor({ name, fps, feed, audio = null, log, now = Date.now, publish }) {
-    Object.assign(this, { name, fps, feed, audio, log, now, publish });
+  constructor({ name, fps, feed, audio = null, log, now = Date.now, publish, onOutputFrame = null }) {
+    Object.assign(this, { name, fps, feed, audio, log, now, publish, onOutputFrame });
     this.interval = 1000 / fps;
     this.publication = null;      // the open stream in the hub
     this.rtpTracks = [];          // [{ ssrc, seq }] per track of the open stream
@@ -88,6 +88,7 @@ export class Publisher {
       const frame = this.feed.next({ fromKeyframe: this.needKeyframe });
       if (!frame) return;
       this.sendVideo(frame, Math.max(this.nextLoopAt, this.lastVideoMs + this.interval / 2));
+      this.onOutputFrame?.({ isPlaceholder: true });
       this.nextLoopAt += this.interval;
     }
   }

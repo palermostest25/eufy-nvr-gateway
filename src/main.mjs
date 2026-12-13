@@ -24,8 +24,8 @@ const die = (message) => {
 const file = configPath(process.env, DATA);
 let settings;
 try {
-  if (!existsSync(file)) log(`${file} not found: starting without cameras (log in on the web page, then create it and restart).`);
-  settings = resolveSettings(readConfigFile(file), process.env);
+  if (!existsSync(file)) log(`${file} not found: starting in waiting-for-commissioning state (open the web UI or run ./scripts/commission.sh).`);
+  settings = resolveSettings(readConfigFile(file), process.env, { allowUnconfigured: true });
 } catch (e) {
   die(e.message);
 }
@@ -42,9 +42,9 @@ for (const [key, what] of [['bridge', 'eufy bridge']]) {
   }
 }
 
-for (const dir of ['bridge', 'switcher']) mkdirSync(`${DATA}/${dir}`, { recursive: true });
+for (const dir of ['bridge', 'switcher', 'commissioning']) mkdirSync(`${DATA}/${dir}`, { recursive: true, mode: 0o700 });
 const generated = switcherConfig(settings, DATA);
-writeFileSync(`${DATA}/switcher/config.json`, JSON.stringify(generated, null, 2));
+writeFileSync(`${DATA}/switcher/config.json`, JSON.stringify(generated, null, 2), { mode: 0o600 });
 
 if (generated.web.tls && !settings.web.certFile) {
   try {
@@ -65,12 +65,21 @@ const open = openToTheLan(settings);
 if (open.length) log(`Open to anyone on your LAN: ${open.join('; ')}.`);
 else log('Every web page, API, stream and ONVIF camera asks for a login.');
 
-const { ports, cameras, timeZone } = settings;
-const services = [
-  { name: 'bridge', cmd: 'node', args: ['/opt/bridge/server.mjs'], cwd: `${DATA}/bridge`, env: bridgeEnv(settings, DATA, process.env) },
-  { name: 'switcher', waitFor: [ports.bridge], cmd: 'node',
-    args: [new URL('./switcher/main.mjs', import.meta.url).pathname, `${DATA}/switcher/config.json`], cwd: '/app', env: { TZ: timeZone } },
-];
+const { ports, cameras, timeZone, eufyConfigured } = settings;
+const services = [];
+if (eufyConfigured) {
+  services.push({ name: 'bridge', cmd: 'node', args: ['/opt/bridge/server.mjs'], cwd: `${DATA}/bridge`, env: bridgeEnv(settings, DATA, process.env) });
+} else {
+  log('Eufy credentials not configured yet: bridge is paused (no login retry loop). Configure via local commissioning wizard or .env.');
+}
+services.push({
+  name: 'switcher',
+  waitFor: eufyConfigured ? [ports.bridge] : [],
+  cmd: 'node',
+  args: [new URL('./switcher/main.mjs', import.meta.url).pathname, `${DATA}/switcher/config.json`],
+  cwd: new URL('..', import.meta.url).pathname,
+  env: { TZ: timeZone },
+});
 
 const supervisor = new Supervisor({ log });
 process.on('SIGTERM', () => supervisor.shutdown());

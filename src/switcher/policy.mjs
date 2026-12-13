@@ -2,6 +2,12 @@
 
 export const CAMERA_DEFAULTS = {
   width: 1920, height: 1080, fps: 15, bitrateKbps: 4400,   // set to the camera's native size: no downscaling
+  keyframeSeconds: 4,         // H.264/H.265 keyframe interval in seconds
+  mode: 'event',              // 'event' | 'continuous-preferred' | 'paused' | 'auto'
+  externalPowerConfirmed: false, // required for continuous-preferred unless telemetry proves external power
+  powerGuardPolicy: 'fallback-to-event',
+  freshnessWindowMs: 2000,    // source cadence freshness window (ms)
+  source: { type: 'p2p', preferLocal: true, fallbackCloud: true },
   triggers: ['motion', 'personDetected', 'vehicleDetected', 'petDetection', 'strangerDetected', 'doorbellPress'],
   holdMs: 30000,              // stay live until this long after the last detection
   ringHoldMs: 120000,         // ...and this long after a doorbell press

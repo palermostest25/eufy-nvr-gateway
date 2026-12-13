@@ -16,6 +16,8 @@ export const OFFLINE_AFTER_MS = 30000;   // logged out or disconnected this long
 // device doesn't report them.
 export function toDevice(d) {
   const battery = d.decodedState?.battery ?? {};
+  const temp = battery.temperature ?? d.decodedState?.temperature ?? d.state?.batteryTemperature ?? null;
+  const fw = d.softwareVersion ?? d.firmware ?? null;
   return {
     serial: d.sn, name: d.name, model: d.model, modelName: d.modelName,
     battery: battery.level ?? null, error: d.error,
@@ -23,6 +25,8 @@ export function toDevice(d) {
     solar: Number.isFinite(battery.solarIntensity) ? battery.solarIntensity > 0 : null,
     station: d.stationSn ?? d.sn, arming: (d.capabilities ?? []).includes('arming'),
     eufyMode: eufyModeName(d.state?.armingMode),
+    ...(fw ? { firmware: fw } : {}),
+    ...(temp != null && Number.isFinite(Number(temp)) ? { temperatureC: Number(temp) } : {}),
   };
 }
 

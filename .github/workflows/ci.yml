@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      soak_duration_seconds:
+        description: 'Synthetic soak duration in seconds (default 30; set 1800 for 30-min soak)'
+        required: false
+        default: '30'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Syntax, Lint, Secret Scan, Unit & Synthetic Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install FFmpeg and ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg shellcheck
+
+      - name: Syntax check (Node ESM)
+        run: npm run check
+
+      - name: Shell script checks (bash -n & shellcheck)
+        run: |
+          bash -n scripts/*.sh
+          shellcheck -S warning scripts/*.sh
+
+      - name: Secret pattern scan
+        run: |
+          if git grep -En '(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})' -- ':!test/**'; then
+            echo "Potential secret detected in repository!" >&2
+            exit 1
+          fi
+
+      - name: Full unit + integration test suite (no real Eufy credentials)
+        run: npm test
+
+      - name: Deterministic synthetic soak (RTSP + H.264 ffprobe + ONVIF rotations)
+        run: |
+          DURATION="${{ inputs.soak_duration_seconds || '20' }}"
+          node scripts/synthetic-soak.mjs --duration "${DURATION}" --rotations 3
+
+  docker-smoke:
+    name: Docker Build & Credential-Free Commissioning Boot Smoke Test
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f97069 # v4.4.1
+
+      - name: Build linux/amd64 container image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: eufy2protect:ci-smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test unconfigured container startup (zero Eufy credentials)
+        run: |
+          TMP_DATA="$(mktemp -d)"
+          chmod 777 "${TMP_DATA}"
+          docker run -d --name e2p-smoke -p 127.0.0.1:18099:8099 -v "${TMP_DATA}:/data" eufy2protect:ci-smoke
+          trap 'docker logs e2p-smoke || true; docker rm -f e2p-smoke || true; rm -rf "${TMP_DATA}"' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18099/api/health | grep -q '"ok": true'; then
+              echo "Container healthy in waiting-for-commissioning state!"
+              curl -fsS http://127.0.0.1:18099/api/wizard | grep -q '"currentStep"'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Container failed health check!" >&2
+          exit 1

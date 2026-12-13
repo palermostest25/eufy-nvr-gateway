@@ -33,7 +33,11 @@ RUN git clone "$BRIDGE_REPO" /opt/bridge && cd /opt/bridge && git checkout "$BRI
 WORKDIR /app
 COPY package.json ./
 COPY src ./src
+COPY scripts/hardware-soak.mjs ./scripts/hardware-soak.mjs
 COPY --from=assets /out ./assets
+
+# Prepare /data for non-root execution (UID 1000 matches node user in node:24-alpine)
+RUN mkdir -p /data && chown -R node:node /data /app
 
 ENV DATA_DIR=/data
 VOLUME ["/data"]
@@ -41,4 +45,5 @@ EXPOSE 8099 8554
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
   CMD node /app/src/healthcheck.mjs
 
+USER node
 CMD ["node", "/app/src/main.mjs"]

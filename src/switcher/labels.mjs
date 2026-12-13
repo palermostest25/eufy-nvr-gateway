@@ -25,17 +25,43 @@ const isDoorbell = (model) => /^T82/.test(model ?? '');
 // offline: null, or 'login' / 'connection' when eufy events can't arrive
 // The checks run in order of importance: the first that applies wins.
 export function viewFor(cam, { offline, now, time }) {
+  const knownTime = !cam.pictureFromEvent && cam.lastLiveAt;   // eufy's stored event image has no time
+  const lastFrameHms = knownTime ? time.hms(cam.lastLiveAt) : null;
+
   // The live hold is counted in seconds (30 s after the last detection), so its end shows them too.
-  if (cam.state === 'LIVE') return { kind: 'live', title: 'Live', detail: `until ${time.hms(cam.deadline)}` };
+  if (cam.state === 'LIVE') {
+    if (cam.effectiveMode === 'continuous-preferred') {
+      return { kind: 'live', title: 'Live', detail: 'Continuous-preferred' };
+    }
+    return { kind: 'live', title: 'Live', detail: `until ${time.hms(cam.deadline)}` };
+  }
+  if (cam.supervisorState === 'PAUSED') {
+    return { kind: 'offline', title: 'CAMERA PAUSED', detail: lastFrameHms ? `LAST LIVE FRAME ${lastFrameHms}` : 'Stream paused by operator' };
+  }
+  if (cam.supervisorState === 'UNCONFIGURED') {
+    return { kind: 'nopicture', title: 'UNCONFIGURED', detail: 'Complete local commissioning wizard' };
+  }
+  if (cam.supervisorState === 'AUTH_REQUIRED') {
+    return { kind: 'offline', title: 'SOURCE OFFLINE', detail: lastFrameHms ? `AUTH REQUIRED · LAST LIVE FRAME ${lastFrameHms}` : 'Authentication required · see web page' };
+  }
+  if (cam.supervisorState === 'RECONNECTING') {
+    return { kind: 'waking', title: 'RECONNECTING', detail: lastFrameHms ? `LAST LIVE FRAME ${lastFrameHms}` : 'Reopening source session' };
+  }
   if (cam.state === 'WAKING') {
     return { kind: 'waking', title: 'Waking up', detail: `${wakeText(cam)} · ${time.hm(cam.wakeAt)}` };
+  }
+  if (cam.supervisorState === 'BACKOFF' || cam.supervisorState === 'DEGRADED' || cam.supervisorState === 'ERROR') {
+    return {
+      kind: 'offline',
+      title: 'SOURCE OFFLINE',
+      detail: lastFrameHms ? `LAST LIVE FRAME ${lastFrameHms}` : (cam.supervisorReason || 'Waiting to reconnect'),
+    };
   }
   if (offline) {
     return { kind: 'offline', title: 'Offline', detail: offline === 'login' ? 'eufy login needed · see web page' : 'Reconnecting to eufy' };
   }
   if (!cam.picture) return { kind: 'nopicture', title: 'No picture yet', detail: 'Appears after the first event' };
 
-  const knownTime = !cam.pictureFromEvent && cam.lastLiveAt;   // eufy's stored event image has no time
   if (cam.failedAt) {
     return { kind: 'nowake', title: 'Didn’t wake up', detail: `${time.hm(cam.failedAt)} · picture from ${knownTime ? time.hm(cam.lastLiveAt) : 'the last event'}` };
   }

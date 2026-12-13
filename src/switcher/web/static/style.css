@@ -145,3 +145,18 @@ input { background: var(--bg); border: 1px solid var(--line); border-radius: 10p
   .banner .row { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Eufy2Protect continuity, power, and commissioning wizard styles */
+.truth-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.warn-line { color: #d97706; font-size: 0.85em; margin-top: 2px; }
+.cam-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 12px; }
+.ctrl-label, .ctrl-check { font-size: 0.85em; display: inline-flex; gap: 6px; align-items: center; }
+.action.small { padding: 4px 10px; font-size: 0.82em; }
+.wiz-body { padding-top: 10px; }
+.wiz-summary { font-size: 0.88em; margin: 0 0 10px; }
+.wiz-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.wiz-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.wiz-step { padding: 8px 10px; border: 1px solid rgba(128,128,128,.2); border-radius: 8px; }
+.wiz-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wiz-note { margin: 6px 0 0; font-size: 0.84em; }
+.wiz-pre { max-height: 260px; overflow: auto; font-size: 0.78em; padding: 8px; border-radius: 6px; background: rgba(128,128,128,.12); }

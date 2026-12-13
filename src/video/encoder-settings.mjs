@@ -10,7 +10,7 @@
 
 export const KEYFRAME_SECONDS = 4;
 
-export function encoderArgs(cam, codec = 'h264', { keyframeSeconds = KEYFRAME_SECONDS } = {}) {
+export function encoderArgs(cam, codec = 'h264', { keyframeSeconds = cam.keyframeSeconds ?? KEYFRAME_SECONDS } = {}) {
   const gop = cam.fps * keyframeSeconds;
   return codec === 'hevc' ? x265Args(cam, gop) : x264Args(cam, String(gop));
 }

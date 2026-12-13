@@ -1,0 +1,58 @@
+# Eufy2Protect — Docker Compose v2 deployment manifest (Proxmox Linux VM).
+#
+# Quick start (no Eufy credentials required for first dry boot / commissioning):
+#   1. Copy .env.example to .env (chmod 600 .env) and customize TZ / image tag.
+#   2. Copy config/example.json to ./data/config.json (or let ./scripts/commission.sh guide you).
+#   3. docker compose up -d
+#   4. Open the local LAN admin UI (https://<vm-ip>:8099 or http://<vm-ip>:8099).
+#
+# Security notes:
+# - Never expose ports 8099, 8554, 8000+, or 40000+ to the internet.
+# - Host networking is required for per-camera ONVIF IP addresses used by UniFi Protect.
+# - No Docker socket is mounted. Never pin `:latest` in production; pin a release tag or @sha256 digest.
+
+services:
+  eufy2protect:
+    # Pin a specific released version tag or immutable digest (@sha256:...) in .env.
+    image: ${EUFY2PROTECT_IMAGE:-ghcr.io/palermostest25/eufy-nvr-gateway:0.8.0-eufy2protect}
+    # To build locally from this checkout instead of pulling GHCR, run: docker compose up -d --build
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eufy2protect
+    restart: unless-stopped
+    network_mode: host
+    # Run non-root inside the container (UID/GID configurable via .env; ensure ./data is owned by this UID).
+    user: "${PUID:-1000}:${PGID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: ${TZ:-Australia/Perth}
+      EUFY_COUNTRY: ${EUFY_COUNTRY:-AU}
+      # Optional: leave blank for safe waiting-for-commissioning startup (no login retry loop).
+      # Prefer a dedicated secondary Eufy account shared only with selected cameras.
+      EUFY_EMAIL: ${EUFY_EMAIL:-}
+      EUFY_PASSWORD: ${EUFY_PASSWORD:-}
+      WEB_PORT: ${WEB_PORT:-8099}
+      DATA_DIR: /data
+      # Supported ha-eufy-sdk-bridge stream budget (24h; gateway supervisor controls session lifecycle).
+      STREAM_BATTERY_BUDGET_MS: ${STREAM_BATTERY_BUDGET_MS:-86400000}
+    volumes:
+      - ${DATA_HOST_DIR:-./data}:/data
+    healthcheck:
+      test: ["CMD", "node", "/app/src/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: ${MEMORY_LIMIT:-1536m}

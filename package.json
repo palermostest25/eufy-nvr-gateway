@@ -1,6 +1,6 @@
 {
   "name": "eufy-nvr-gateway",
-  "version": "0.7.1",
+  "version": "0.8.0-eufy2protect",
   "private": true,
   "type": "module",
   "description": "Always-on RTSP/ONVIF streams for battery-powered eufy cameras, without keeping them awake.",

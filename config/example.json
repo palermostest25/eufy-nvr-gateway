@@ -1,0 +1,56 @@
+{
+  "timezone": "Australia/Perth",
+  "checkForUpdates": false,
+  "maxConcurrentPerStation": 1,
+  "web": {
+    "username": "admin",
+    "password": "CHANGE_ME_BEFORE_COMMISSIONING",
+    "https": true,
+    "theme": "auto"
+  },
+  "rtsp": {
+    "username": "protect",
+    "password": "CHANGE_ME_BEFORE_COMMISSIONING"
+  },
+  "defaults": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 15,
+    "bitrateKbps": 3200,
+    "keyframeSeconds": 2,
+    "transcode": true,
+    "audio": false,
+    "mode": "event",
+    "externalPowerConfirmed": false,
+    "powerGuardPolicy": "fallback-to-event",
+    "freshnessWindowMs": 2000,
+    "source": {
+      "type": "p2p",
+      "preferLocal": true,
+      "fallbackCloud": true
+    },
+    "continuous": {
+      "firstFrameTimeoutMs": 20000,
+      "stallThresholdMs": 8000,
+      "backoffMinMs": 2000,
+      "backoffMaxMs": 60000,
+      "circuitBreakerThreshold": 5,
+      "circuitBreakerCooldownMs": 300000,
+      "stableResetMs": 60000,
+      "maxAttemptsPerHour": 60
+    }
+  },
+  "cameras": [
+    {
+      "name": "front-statue",
+      "serial": "REPLACE_WITH_DISCOVERED_SERIAL",
+      "mode": "event",
+      "externalPowerConfirmed": false,
+      "udpPort": 40000,
+      "onvif": {
+        "address": "192.0.2.51",
+        "port": 8000
+      }
+    }
+  ]
+}

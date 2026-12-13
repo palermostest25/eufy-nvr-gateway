@@ -1,4 +1,38 @@
-# <img src="https://raw.githubusercontent.com/dbanky/eufy-nvr-gateway/main/docs/logo.png" alt="" width="48" height="48" align="absmiddle"> Eufy NVR Gateway
+# Eufy2Protect (Fork & Extension of Eufy NVR Gateway)
+
+**EufyCam 2C -> UniFi Protect (ONVIF + stable H.264) + existing Keystone virtual AI Port**, built as a thin, maintainable extension of [dbanky/eufy-nvr-gateway](https://github.com/dbanky/eufy-nvr-gateway) (`v0.7.1`, MIT License; full attribution in [NOTICE.md](NOTICE.md) and [upstream.lock](upstream.lock)).
+
+> **Hardware validation notice:** All off-site code, synthetic H.264/RTSP/ONVIF tests, commissioning tooling, and docs are verified. Physical EufyCam 2C continuous-mode stability, battery/thermal behavior under 5V/2A power, Protect recorded playback, and live Keystone AI Port pairing remain **unverified until hardware commissioning (`GO`)**.
+
+### Eufy2Protect Additions
+
+- **Per-camera streaming modes:** conservative `event` (default), `continuous-preferred` (for manually confirmed externally powered cameras), `auto`, and `paused`, backed by a 10-state supervisor (`UNCONFIGURED`..`LIVE`..`RECONNECTING`..`BACKOFF`..`DEGRADED`..`PAUSED`), monotonic session generation IDs, per-HomeBase bounded concurrency (`StationScheduler`), capped exponential backoff + circuit breaker, and `PowerGuard` auto-fallback.
+- **Stream truth & freshness tracking:** monotonic `FreshnessTracker` separates **Endpoint Up** (`RTSP/ONVIF`) from **Live Footage Fresh**, stays healthy on static scenes, and overlays explicit status slates (`RECONNECTING`, `SOURCE OFFLINE — LAST LIVE FRAME HH:MM:SS`, `CAMERA PAUSED`) instead of disguising cached frames as live video.
+- **Pluggable source adapters:** authenticated P2P (`ha-eufy-sdk-bridge` with supported `STREAM_BATTERY_BUDGET_MS` & `STREAM_IDLE_MS=0` for continuous-preferred), native RTSP (with `event-only` vs `continuous` validation), optional disabled-by-default HomeBase 3 local adapter, and deterministic mock/fault-injection adapter.
+- **ONVIF & Protect stability:** persistent `station+serial` identity store (`UUID` + locally-administered MAC `02:xx:...`), real source motion gating (zero false motion on placeholders), and optional WS-Discovery.
+- **Credential-free commissioning & operator CLI:** boots cleanly with no Eufy credentials (no login retry loop), atomic 12-step web wizard, downloadable redacted diagnostics, and verified operator scripts:
+  - `./scripts/install.sh --dir /opt/eufy2protect [--dry-run]`
+  - `./scripts/commission.sh --dir /opt/eufy2protect --camera front-statue [--dry-run] [--resume] [--status]`
+  - `./scripts/doctor.sh --dir /opt/eufy2protect [--json] [--dry-run]`
+  - `./scripts/status.sh --url http://127.0.0.1:8099`
+  - `./scripts/backup.sh` · `./scripts/update.sh --image <pinned>` · `./scripts/rollback.sh --latest` · `./scripts/uninstall.sh`
+  - `node scripts/hardware-soak.mjs --camera front-statue --stage A|B|C`
+  - `node scripts/synthetic-soak.mjs --duration 20 --rotations 3`
+
+### Documentation
+
+- [HANDOFF.md](HANDOFF.md) — off-site status, commit/CI provenance, and exact **GO** resume checklist
+- [docs/HOME-SETUP.md](docs/HOME-SETUP.md) — step-by-step owner home commissioning guide
+- [docs/UPSTREAM.md](docs/UPSTREAM.md) — upstream SHAs, licenses, timeout ownership evidence, and merge procedure
+- [docs/NETWORKING.md](docs/NETWORKING.md) — Proxmox VM, host networking, per-camera ONVIF IPs, ports, and firewall plan
+- [docs/KEYSTONE.md](docs/KEYSTONE.md) — non-destructive Keystone virtual AI Port compatibility & pairing card
+- [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md) — Stage A (10m) / B (1h) / C (24h) hardware acceptance plan & safety rules
+- [docs/SECURITY.md](docs/SECURITY.md) — secret handling, privilege separation, CSRF/auth, and redaction
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — diagnostic commands and fixes
+
+---
+
+# <img src="https://raw.githubusercontent.com/dbanky/eufy-nvr-gateway/main/docs/logo.png" alt="" width="48" height="48" align="absmiddle"> Eufy NVR Gateway (Upstream Documentation)
 
 [![Docker Hub](https://img.shields.io/docker/v/dbanky/eufy-nvr-gateway?sort=semver&label=Docker%20Hub)](https://hub.docker.com/r/dbanky/eufy-nvr-gateway)
 [![Image size](https://img.shields.io/docker/image-size/dbanky/eufy-nvr-gateway?sort=semver)](https://hub.docker.com/r/dbanky/eufy-nvr-gateway/tags)

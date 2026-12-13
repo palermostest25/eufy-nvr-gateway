@@ -9,6 +9,7 @@ import { showGateway } from './update.js';
 import { showCameras, bindTiles } from './tiles.js';
 import { bindThemeToggle } from './theme-toggle.js';
 import { icon } from './icons.js';
+import { wizardHtml, bindWizard } from './wizard.js';
 
 const $ = (id) => document.getElementById(id);
 const signInPage = () => location.replace('signin.html');
@@ -37,6 +38,12 @@ async function refresh() {
   $('signout').hidden = !status.gateway?.login;
   showCameras(status);
   if (status.bridge.connected && status.bridge.login === 'ok') showDevices(await getJson('api/devices').catch(() => []), status);
+  const wiz = await getJson('api/wizard').catch(() => null);
+  if (wiz && $('wizardContent')) {
+    $('wizardSummary').textContent = wiz.currentStep ? `Current step: ${wiz.currentStep}` : '';
+    $('wizardContent').innerHTML = wizardHtml(wiz, status);
+    if (status.gateway?.commissioningRequired && !$('wizardPanel').dataset.touched) $('wizardPanel').open = true;
+  }
 }
 
 function showDevices(devices, status) {
@@ -46,6 +53,7 @@ function showDevices(devices, status) {
 }
 
 $('devicesPanel').addEventListener('toggle', () => { $('devicesPanel').dataset.touched = '1'; });
+$('wizardPanel')?.addEventListener('toggle', () => { $('wizardPanel').dataset.touched = '1'; });
 $('signout').innerHTML = icon('signout');
 $('signout').addEventListener('click', async () => {
   await fetch('api/signout', { method: 'POST' });
@@ -54,5 +62,6 @@ $('signout').addEventListener('click', async () => {
 bindThemeToggle($('theme'));
 bindLogin(refresh);
 bindTiles(refresh);
+bindWizard(refresh);
 refresh();
 setInterval(refresh, 3000);

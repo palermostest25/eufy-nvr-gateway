@@ -1,6 +1,20 @@
-# Your real settings and runtime data never belong in the repository
+# Real settings, credentials, session tokens, backups, clips, and logs never belong in Git
 /config.json
+config/local*.json
+config/config.json
 /data/
+/backups/
 /debug/
+/logs/
+*.log
+*.bak
+*.mp4
+*.mkv
+*.ts
 .env
+.env.*
+!.env.example
+.eufy-session.json
+.eufy-fcm.json
+identities.json
 node_modules/

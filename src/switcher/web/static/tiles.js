@@ -85,6 +85,31 @@ export function bindTiles(onAction) {
     await fetch('api/cameras/' + encodeURIComponent(name) + '/' + button.dataset.act, { method: 'POST' });
     onAction();
   });
+  $('cams').addEventListener('change', async (e) => {
+    const select = e.target.closest('select[data-mode-select]');
+    if (select) {
+      const name = select.dataset.modeSelect;
+      select.disabled = true;
+      await fetch('api/cameras/' + encodeURIComponent(name) + '/mode', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: select.value }),
+      });
+      onAction();
+      return;
+    }
+    const ack = e.target.closest('input[data-ack-power]');
+    if (ack) {
+      const name = ack.dataset.ackPower;
+      ack.disabled = true;
+      await fetch('api/cameras/' + encodeURIComponent(name) + '/ack-power', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmed: ack.checked }),
+      });
+      onAction();
+    }
+  });
   setInterval(refreshSnapshots, 2000);
 }
 

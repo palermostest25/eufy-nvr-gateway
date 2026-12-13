@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "project": "eufy2protect",
+  "forkRepository": "https://github.com/palermostest25/eufy-nvr-gateway",
+  "verifiedAt": "2026-12-13",
+  "upstreams": {
+    "eufy-nvr-gateway": {
+      "repository": "https://github.com/dbanky/eufy-nvr-gateway",
+      "version": "v0.7.1",
+      "commit": "6b627d7ddb7db5d679003a233e6690dd77ff452a",
+      "license": "MIT",
+      "role": "Primary upstream base (RTSP server, ONVIF Profile S server, transcoder/passthrough pipeline, overlay renderer, web UI)"
+    },
+    "ha-eufy-sdk-bridge": {
+      "repository": "https://github.com/mega-yfue/ha-eufy-sdk-bridge",
+      "version": "0.7.2",
+      "commit": "350430b742a228f611a8b1b0fac9646b23f9b7fd",
+      "latestObserved": {
+        "version": "0.8.0",
+        "commit": "3a7dc55b46210f9437d945ef9b15d4523a6e5a3d"
+      },
+      "license": "Apache-2.0",
+      "patch": "patches/bridge-live-audio.patch",
+      "role": "Bundled Eufy login, realtime events, and per-camera P2P live media bridge"
+    },
+    "eufy-sdk": {
+      "repository": "https://github.com/mega-yfue/eufy-sdk",
+      "latestObserved": {
+        "version": "v0.6.0",
+        "commit": "0e431755e19a28248d032867b5c8544179670b37"
+      },
+      "license": "Apache-2.0",
+      "role": "Transitive dependency locked by ha-eufy-sdk-bridge package-lock.json"
+    },
+    "keystone": {
+      "repository": "https://github.com/seeARMS/keystone",
+      "version": "v0.1.14",
+      "commit": "4ca066110c893f0e68843fdf85976760f5e5582a",
+      "license": "Apache-2.0",
+      "role": "Existing external virtual AI Key + AI Port (not bundled; checked read-only)"
+    },
+    "eufynized-bridge": {
+      "repository": "https://github.com/rkoh46/eufynized-bridge",
+      "commit": "a7e6a1a8d606edfce1789370cafb51aa8bd8397a",
+      "license": "MIT",
+      "role": "Optional HomeBase 3 local LAN backend (disabled by default; not a dependency for HomeBase 2)"
+    },
+    "go2rtc": {
+      "repository": "https://github.com/AlexxIT/go2rtc",
+      "version": "v1.10.0",
+      "commit": "c57d77322084e34d28ae6b1d8a849c858518b2da",
+      "license": "MIT",
+      "role": "Not required — eufy-nvr-gateway serves RTSP/ONVIF natively with zero redundant transcoding"
+    },
+    "bropat-eufy-security-client": {
+      "repository": "https://github.com/bropat/eufy-security-client",
+      "version": "4.1.1-1",
+      "commit": "3bfef130bdcbff8f2f68286a5f63ec7e48177202",
+      "license": "MIT",
+      "archived": true,
+      "role": "Evaluated and rejected — archived upstream on 2026-09-12; superseded by mega-yfue/eufy-sdk"
+    },
+    "bropat-eufy-security-ws": {
+      "repository": "https://github.com/bropat/eufy-security-ws",
+      "version": "3.1.0",
+      "commit": "0bfce386045e2542da60e80c224e87998f60d3a9",
+      "license": "MIT",
+      "archived": true,
+      "role": "Evaluated and rejected — archived upstream on 2026-09-12; superseded by mega-yfue/ha-eufy-sdk-bridge"
+    }
+  },
+  "containerAssets": {
+    "baseImage": "node:24-alpine",
+    "interFont": {
+      "version": "4.1",
+      "sha256": "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e",
+      "license": "OFL-1.1"
+    }
+  }
+}

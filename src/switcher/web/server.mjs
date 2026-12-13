@@ -23,6 +23,9 @@ import { signIn, signOut, refuse, tooManyLogins } from './signin-routes.mjs';
 import { noGuard } from '../../security/login-guard.mjs';
 import { crossSite, allowedHost, hostName } from '../../security/web-requests.mjs';
 import { eufyModeOf, setEufyMode, EUFY_MODE_NAMES } from '../eufy-mode.mjs';
+import { redactObject } from '../../commissioning/redactor.mjs';
+import { runKeystoneCompatibilityCheck } from '../../commissioning/keystone-check.mjs';
+import { STREAM_MODES } from '../../supervisor/states.mjs';
 
 // On every answer: the page may not be shown inside another site (so no one can trick a click on
 // its buttons), types are not guessed, and no address of it leaks to other sites.
@@ -43,7 +46,8 @@ const SECURITY_HEADERS = [
 export const createWebServer = (options) => createServer(webHandler(options));
 
 export function webHandler({ cameras, bridge, rtspPort, snapshot, auth = null, gateway = () => ({}), onvif = () => null,
-  rtsp = { login: false }, theme = 'auto', guard = noGuard, allowedHosts = [], log = () => {}, clientLogin = null }) {
+  rtsp = { login: false }, theme = 'auto', guard = noGuard, allowedHosts = [], log = () => {}, clientLogin = null,
+  wizard = null, scheduler = null, keystoneConfig = null, logoutSession = null }) {
   const byName = new Map(cameras.map((c) => [c.name, c]));
   const configured = new Set(cameras.map((c) => c.serial));
   const page = { theme };
@@ -102,6 +106,86 @@ export function webHandler({ cameras, bridge, rtspPort, snapshot, auth = null, g
       return forward(res, () => bridge.submitLogin(message));
     }
     if (route === 'POST /api/login/retrigger') return forward(res, () => bridge.submitLogin({ cmd: 'auth.retrigger' }));
+
+    // Commissioning wizard state (persisted atomically, never stores secrets).
+    if (route === 'GET /api/wizard') {
+      if (!wizard) return sendJson(res, 200, { available: false });
+      const camStatuses = cameras.map((c) => c.status());
+      const gw = gateway();
+      return sendJson(res, 200, wizard.getState({
+        bridge: { ...bridge.status(), enabled: gw?.commissioningRequired !== true },
+        cameras: camStatuses,
+        onvif,
+      }));
+    }
+    if (route === 'POST /api/wizard') {
+      if (!wizard) return sendJson(res, 400, { error: 'commissioning wizard is not enabled' });
+      const body = await readJson(req);
+      try {
+        if (body.reset === true) return sendJson(res, 200, wizard.reset());
+        if (body.pilotCamera !== undefined) wizard.setPilotCamera(body.pilotCamera);
+        if (body.confirmProtect !== undefined) {
+          wizard.confirmProtect({ confirmed: body.confirmProtect, cameraName: body.cameraName ?? null });
+        }
+        if (body.confirmKeystone !== undefined) {
+          wizard.confirmKeystone({ confirmed: body.confirmKeystone, host: body.host ?? null, aiPortEnabled: body.aiPortEnabled ?? null });
+        }
+        if (body.step) {
+          wizard.updateStep(body.step, {
+            status: body.status,
+            notes: body.notes,
+            observed: body.observed,
+            manualConfirmed: body.manualConfirmed,
+          });
+        }
+        return sendJson(res, 200, wizard.getState({ bridge: bridge.status(), cameras: cameras.map((c) => c.status()), onvif }));
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    // Downloadable redacted diagnostic export (zero secrets).
+    if (route === 'GET /api/diagnostics') {
+      const report = redactObject({
+        generatedAt: new Date().toISOString(),
+        gateway: { ...gateway(), login: !!auth, rtspLoginRequired: !!rtsp.login, rtspPort },
+        bridge: bridge.status(),
+        scheduler: scheduler?.status?.() ?? null,
+        wizard: wizard ? wizard.getState({ bridge: bridge.status(), cameras: cameras.map((c) => c.status()), onvif }) : null,
+        cameras: cameras.map((c) => ({
+          ...c.status(),
+          model: modelOf(bridge.devices, c.serial),
+          onvif: onvif(c.name),
+          eufyMode: eufyModeOf(c.serial, bridge.devices),
+        })),
+      });
+      res.setHeader('content-disposition', 'attachment; filename="eufy2protect-diagnostics.json"');
+      return sendJson(res, 200, report);
+    }
+
+    // Non-destructive Keystone compatibility check.
+    if (route === 'GET /api/keystone/check') {
+      const urlObj = new URL(req.url, 'http://localhost');
+      const host = urlObj.searchParams.get('host') || keystoneConfig?.host || null;
+      const port = Number(urlObj.searchParams.get('port') || keystoneConfig?.port || 443);
+      const check = await runKeystoneCompatibilityCheck({ host, port, cameras });
+      return sendJson(res, 200, check);
+    }
+
+    // Explicit Eufy session revocation/logout (requires confirmation).
+    if (route === 'POST /api/account/logout') {
+      const body = await readJson(req);
+      if (body.confirm !== true) {
+        return sendJson(res, 400, { ok: false, error: 'send { "confirm": true } to revoke and clear the local Eufy session' });
+      }
+      if (!logoutSession) return sendJson(res, 501, { ok: false, error: 'session logout handler not configured' });
+      try {
+        const result = await logoutSession();
+        return sendJson(res, 200, { ok: true, ...result });
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: e.message });
+      }
+    }
 
     const [name, action] = cameraRoute(path);
     const camera = byName.get(name);
@@ -173,6 +257,33 @@ async function cameraAction(req, res, camera, action, { snapshot, bridge, log })
   }
   if (req.method === 'POST' && action === 'idle') {
     camera.stop('manual');
+    return sendJson(res, 200, camera.status());
+  }
+  if (req.method === 'POST' && action === 'pause') {
+    if (typeof camera.pause !== 'function') return sendJson(res, 501, { error: 'pause not supported on this camera' });
+    camera.pause();
+    return sendJson(res, 200, camera.status());
+  }
+  if (req.method === 'POST' && action === 'resume') {
+    if (typeof camera.resume !== 'function') return sendJson(res, 501, { error: 'resume not supported on this camera' });
+    const body = await readJson(req);
+    camera.resume(body.mode ?? null);
+    return sendJson(res, 200, camera.status());
+  }
+  if (req.method === 'POST' && action === 'mode') {
+    if (typeof camera.setMode !== 'function') return sendJson(res, 501, { error: 'mode switch not supported' });
+    const body = await readJson(req);
+    if (!STREAM_MODES.includes(body.mode)) {
+      return sendJson(res, 400, { error: `mode must be one of ${STREAM_MODES.join(', ')}` });
+    }
+    camera.setMode(body.mode, { externalPowerConfirmed: body.externalPowerConfirmed });
+    return sendJson(res, 200, camera.status());
+  }
+  if (req.method === 'POST' && action === 'ack-power') {
+    if (typeof camera.setExternalPowerConfirmed !== 'function') return sendJson(res, 501, { error: 'external power ack not supported' });
+    const body = await readJson(req);
+    if (typeof body.confirmed !== 'boolean') return sendJson(res, 400, { error: 'send { "confirmed": true | false }' });
+    camera.setExternalPowerConfirmed(body.confirmed);
     return sendJson(res, 200, camera.status());
   }
   sendJson(res, 404, { error: 'not found' });

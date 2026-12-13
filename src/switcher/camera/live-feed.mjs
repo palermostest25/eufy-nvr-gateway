@@ -14,25 +14,33 @@ export function chooseLiveMode(cam) {
 }
 
 export function openLiveFeed(cam) {
-  const onClose = (code) => onFeedClosed(cam, code);
+  const gen = cam.sessionGen;
+  const onClose = (code) => {
+    if (cam.sessionGen !== gen) return;   // discard stale session close
+    onFeedClosed(cam, code);
+  };
   cam.liveFeed = cam.liveMode === 'passthrough'
     ? cam.deps.openPassthrough({
       cam, codec: cam.codec, onClose,
-      onFrame: (frame) => onPassedThroughFrame(cam, frame),
-      onPicture: (jpeg) => { cam.liveJpeg = jpeg; },
-      onThumbnail: (thumbnail) => cam.seePicture(thumbnail),
+      onFrame: (frame) => { if (cam.sessionGen === gen) onPassedThroughFrame(cam, frame); },
+      onPicture: (jpeg) => { if (cam.sessionGen === gen) cam.liveJpeg = jpeg; },
+      onThumbnail: (thumbnail) => { if (cam.sessionGen === gen) cam.seePicture(thumbnail); },
     })
     : cam.deps.openLiveFeed({
       cam, onClose,
-      onFrame: (frame) => onConvertedFrame(cam, frame),
-      onCodec: (codec) => cam.learnCodec(codec),
+      onFrame: (frame) => { if (cam.sessionGen === gen) onConvertedFrame(cam, frame); },
+      onCodec: (codec) => { if (cam.sessionGen === gen) cam.learnCodec(codec); },
     });
 }
 
 // Converting: a decoded raw picture. The first one starts the live encoder.
 function onConvertedFrame(cam, frame) {
   cam.frame = frame;
-  cam.lastLiveAt = cam.deps.now();
+  const now = cam.deps.now();
+  const mono = cam.nowMono ? cam.nowMono() : now;
+  cam.lastLiveAt = now;
+  cam.lastSourceFrameMono = mono;
+  cam.freshness?.noteSourceFrame({ monoNow: mono, wallNow: now });
   if (cam.lastLiveAt - (cam.thumbnailAt ?? 0) >= THUMBNAIL_EVERY_MS) {
     cam.thumbnailAt = cam.lastLiveAt;
     cam.seePicture(thumbnailFromLuma(frame, cam.width, cam.height));
@@ -45,7 +53,11 @@ function onConvertedFrame(cam, frame) {
 
 // Passing through: one of the camera's own encoded frames. Live starts at its first keyframe.
 function onPassedThroughFrame(cam, frame) {
-  cam.lastLiveAt = cam.deps.now();
+  const now = cam.deps.now();
+  const mono = cam.nowMono ? cam.nowMono() : now;
+  cam.lastLiveAt = now;
+  cam.lastSourceFrameMono = mono;
+  cam.freshness?.noteSourceFrame({ monoNow: mono, wallNow: now });
   if (cam.state === 'WAKING') cam.deps.feed.armLive();
   cam.deps.feed.pushLive(frame);
   if (cam.state === 'WAKING' && cam.deps.feed.mode === 'live') cam.goLive();
@@ -81,6 +93,22 @@ function onFeedClosed(cam, code) {
     cam.deps.log(cam.name, `pass-through failed (${code}), converting this session`);
     cam.liveMode = 'transcode';
     return openLiveFeed(cam);
+  }
+  if (cam.effectiveMode === 'continuous-preferred') {
+    const mono = cam.nowMono ? cam.nowMono() : cam.deps.now();
+    const hadLive = Boolean(cam.liveStart);
+    const liveDurationMs = hadLive ? Math.max(0, mono - (cam.liveStartMono || mono)) : 0;
+    if (hadLive && code === 0) {
+      cam.retry?.recordGracefulEnd(mono, { liveDurationMs });
+      cam.deps.log(cam.name, 'continuous session ended naturally — scheduling reconnect');
+      cam.stop('session ended naturally', 'RECONNECTING');
+    } else {
+      cam.freshness?.noteError();
+      const dec = cam.retry?.recordFailure(mono, { kind: 'transient', message: `feed closed (${code})` });
+      cam.deps.log(cam.name, `continuous feed closed (${code}) — backoff ${Math.round((dec?.delayMs ?? 2000) / 1000)}s`);
+      cam.stop(`feed closed (${code})`, dec?.state ?? 'BACKOFF');
+    }
+    return;
   }
   if (shouldReconnect(cam, cam.deps.now())) {
     cam.reconnects++;

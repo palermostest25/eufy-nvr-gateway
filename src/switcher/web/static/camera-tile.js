@@ -77,8 +77,50 @@ export function tileDetailsHtml(camera, where) {
       : 'Off<span class="sub"><code>"audio": true</code> adds the camera\'s sound</span>'}</dd>
     <dt>Size</dt><dd>${esc(w)} × ${esc(h)}</dd>
   </dl>
+  ${continuityDetailsHtml(camera)}
   <h3 class="details-heading">ONVIF</h3>
   ${onvifDetailsHtml(camera.onvif, camera.name)}`;
+}
+
+function continuityDetailsHtml(camera) {
+  if (!camera.freshness && !camera.mode) return '';
+  const f = camera.freshness ?? {};
+  const p = camera.power ?? {};
+  const r = camera.retry ?? {};
+  const endpointFlag = camera.endpointUp !== false ? 'Endpoint UP' : 'Endpoint DOWN';
+  const liveFlag = camera.liveFootageUp ? 'Live footage FRESH' : 'No fresh source footage';
+  const mode = camera.mode ?? 'event';
+  const eff = camera.effectiveMode ?? mode;
+  const paused = camera.supervisorState === 'PAUSED' || eff === 'paused';
+  const tempText = camera.temperatureC != null ? `${camera.temperatureC} °C` : 'Unknown';
+  const warnings = (p.warnings ?? []).map((w) => `<div class="warn-line">${esc(w)}</div>`).join('');
+
+  return `<h3 class="details-heading">Continuity &amp; Power</h3>
+  <div class="truth-flags">
+    <span class="tag ${camera.endpointUp !== false ? 'onvif' : ''}">${esc(endpointFlag)}</span>
+    <span class="tag ${camera.liveFootageUp ? 'onvif' : ''}">${esc(liveFlag)}</span>
+    <span class="tag">State: ${esc(camera.supervisorState ?? camera.state)}</span>
+  </div>
+  <dl>
+    <dt>Mode</dt><dd>${esc(mode)}${eff !== mode ? ` <span class="sub">(effective: ${esc(eff)})</span>` : ''} · source: ${esc(camera.sourceType ?? 'p2p')}</dd>
+    <dt>Freshness</dt><dd>${f.freshnessPct != null ? `${esc(f.freshnessPct)} %` : '—'}<span class="sub">Gaps: ${esc(f.gapCount ?? 0)} · Worst gap: ${esc(Math.round((f.worstGapMs ?? 0) / 1000))} s · Restarts: ${esc(r.totalRestarts ?? 0)}</span></dd>
+    <dt>Hardware</dt><dd>${esc(camera.model ?? 'Unknown')} · Station ${esc(camera.station ?? 'Unknown')}<span class="sub">Firmware: ${esc(camera.firmware ?? 'unknown')} · Temp: ${esc(tempText)} · Motion: ${camera.motionActive ? 'Active' : 'Idle'}</span></dd>
+    <dt>Power</dt><dd>${esc(p.status ?? 'unknown')}${warnings}</dd>
+  </dl>
+  <div class="cam-controls">
+    <label class="ctrl-label">Mode
+      <select data-mode-select="${esc(camera.name)}">
+        <option value="event"${mode === 'event' ? ' selected' : ''}>event</option>
+        <option value="continuous-preferred"${mode === 'continuous-preferred' ? ' selected' : ''}>continuous-preferred</option>
+        <option value="auto"${mode === 'auto' ? ' selected' : ''}>auto</option>
+        <option value="paused"${mode === 'paused' ? ' selected' : ''}>paused</option>
+      </select>
+    </label>
+    <label class="ctrl-check">
+      <input type="checkbox" data-ack-power="${esc(camera.name)}"${camera.externalPowerConfirmed ? ' checked' : ''}> External 5V/2A power confirmed
+    </label>
+    <button type="button" class="action small" data-act="${paused ? 'resume' : 'pause'}">${paused ? 'Resume' : 'Pause'}</button>
+  </div>`;
 }
 
 // The address to copy, and whether NVRs need a login for it.

@@ -11,6 +11,8 @@ import { baseUrl } from './device.mjs';
 import { DeviceSettings } from './device-settings.mjs';
 import { MediaModel } from './media-model.mjs';
 import { explainNetworkError } from './network.mjs';
+import { IdentityStore } from './identity-store.mjs';
+import { startWsDiscovery } from './ws-discovery.mjs';
 
 export const DEFAULT_PORT = 8000;
 const RETRY_MS = 30_000;
@@ -22,12 +24,25 @@ export function deviceUuid(serial) {
 }
 
 // The ONVIF view of one camera. Model and codec are read live: both can change at runtime.
-export function onvifDevice(camera, { rtspPort, version }) {
+export function onvifDevice(camera, { rtspPort, version, identityStore = null }) {
   const { address, port = DEFAULT_PORT, mac = null } = camera.onvif;
+  const persisted = identityStore
+    ? identityStore.resolve({
+      station: camera.station,
+      serial: camera.serial,
+      name: camera.name,
+      address,
+      port,
+      mac,
+      uuid: deviceUuid(camera.serial),
+    })
+    : null;
   const device = {
     name: camera.name, serial: camera.serial, manufacturer: 'eufy', firmware: version,
     get model() { return camera.model ?? 'eufy camera'; },
-    uuid: deviceUuid(camera.serial), mac, address, port, rtspPort,
+    uuid: persisted?.uuid ?? deviceUuid(camera.serial),
+    mac: mac ?? persisted?.mac ?? null,
+    address, port, rtspPort,
     rtspUrl: `rtsp://${address}:${rtspPort}/${camera.name}`,
     width: camera.width, height: camera.height, fps: camera.fps, bitrateKbps: camera.bitrateKbps,
     codec: () => camera.deps.feed.codec,
@@ -76,21 +91,28 @@ export function keepListening(server, device, log, retryMs = RETRY_MS) {
 // cameras: [Camera]; only those with an `onvif` section are published. snapshot(camera) -> jpeg.
 // Returns status(name) -> onvifStatus or null (camera not published).
 // guard: the login guard shared with the web page and RTSP (security/login-guard.mjs).
-export function startOnvif({ cameras, credentials, rtspPort, version, snapshot, log, guard }) {
+export function startOnvif({ cameras, credentials, rtspPort, version, snapshot, log, guard, dataDir = null, wsDiscovery = false }) {
   const published = cameras.filter((c) => c.onvif?.address);
   if (!published.length) return () => null;
   if (!credentials) log('ONVIF: no "rtsp.username"/"rtsp.password" in config.json: anyone on the LAN can use the ONVIF cameras');
+  const identityStore = dataDir ? new IdentityStore(`${dataDir}/identities.json`) : null;
   const entries = published.map((camera) => {
-    const device = onvifDevice(camera, { rtspPort, version });
+    const device = onvifDevice(camera, { rtspPort, version, identityStore });
     const events = new MotionEvents({ baseUrl: baseUrl(device), log: (...m) => log(camera.name, ...m) });
     const contact = {};
     const onvifCamera = { device, events, settings: new DeviceSettings(device), model: new MediaModel(device) };
     const server = createCameraServer({ camera: onvifCamera, credentials, log, contact, guard, snapshot: () => snapshot(camera) });
     const listening = keepListening(server, device, (...m) => log(camera.name, ...m));
-    // motion = the camera is waking up or live
-    setInterval(() => events.setMotion(camera.state !== 'IDLE'), 500).unref();
+    // Legitimate source motion only: never fabricate motion from frozen placeholders or reconnect overlays.
+    setInterval(() => {
+      const motionOn = typeof camera.isMotionActive === 'function' ? camera.isMotionActive() : camera.state !== 'IDLE';
+      events.setMotion(motionOn);
+    }, 500).unref();
     return { device, events, contact, listening };
   });
+  if (wsDiscovery) {
+    startWsDiscovery({ devices: entries.map((e) => e.device), log });
+  }
   const byName = new Map(entries.map((e) => [e.device.name, e]));
   return (name) => {
     const entry = byName.get(name);

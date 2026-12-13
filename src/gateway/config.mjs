@@ -3,6 +3,8 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { webSettings, rtspSettings } from './access.mjs';
+import { STREAM_MODES, SOURCE_TYPES } from '../supervisor/states.mjs';
+import { assertSafeStreamUrl } from '../sources/interface.mjs';
 
 // web and rtsp face the LAN; the bridge listens on 127.0.0.1 only (with host networking that is the
 // host's 127.0.0.1: main.mjs moves to the next port if another program has it). An old
@@ -36,22 +38,33 @@ export function readConfigFile(file) {
 }
 
 // Environment variables win over config.json. Throws a message meant for the user.
-export function resolveSettings(cfg, env) {
+// When allowUnconfigured is true (used by main.mjs for safe commissioning startup), missing Eufy
+// credentials do not crash the process: the gateway boots in waiting-for-commissioning state with
+// no bridge login retry loop.
+export function resolveSettings(cfg, env, { allowUnconfigured = false } = {}) {
   const eufy = {
-    email: env.EUFY_EMAIL || cfg.eufy?.email,
-    password: env.EUFY_PASSWORD || cfg.eufy?.password,
+    email: env.EUFY_EMAIL || cfg.eufy?.email || null,
+    password: env.EUFY_PASSWORD || cfg.eufy?.password || null,
     country: env.EUFY_COUNTRY || cfg.eufy?.country || 'GB',
   };
-  if (!eufy.email || !eufy.password) {
+  const eufyConfigured = Boolean(eufy.email && eufy.password);
+  if (!eufyConfigured && !allowUnconfigured) {
     throw new Error('set EUFY_EMAIL and EUFY_PASSWORD (or "eufy" in config.json). Use a separate eufy account that the cameras are shared with.');
   }
   const ports = { ...DEFAULT_PORTS, ...cfg.ports };
   if (env.WEB_PORT) ports.web = Number(env.WEB_PORT);   // also used by the Docker health check
+  const maxConcurrentPerStation = cfg.maxConcurrentPerStation != null ? Number(cfg.maxConcurrentPerStation) : 1;
+  if (!Number.isInteger(maxConcurrentPerStation) || maxConcurrentPerStation < 1 || maxConcurrentPerStation > 8) {
+    throw new Error('"maxConcurrentPerStation" must be an integer between 1 and 8');
+  }
   const settings = {
     eufy,
+    eufyConfigured,
     ports,
     timeZone: env.TZ || cfg.timezone || 'UTC',
     cameras: validateCameras(cfg),
+    maxConcurrentPerStation,
+    keystone: cfg.keystone ?? null,
     bridgeEnv: cfg.bridge?.env ?? {},
     web: webSettings(cfg.web),
     rtsp: rtspSettings(cfg.rtsp, cfg.onvif),
@@ -78,8 +91,30 @@ export function validateCameras(cfg) {
     if (!serial) throw new Error(`camera "${name}": "serial" is missing (see the device list on the web page)`);
     if (!c.width || !c.height) throw new Error(`camera "${name}": set "width" and "height" to the camera's native live resolution`);
     const cam = { ...cfg.defaults, ...c, name, serial };
-    for (const key of ['audio', 'motionInPicture']) {
+    for (const key of ['audio', 'motionInPicture', 'externalPowerConfirmed', 'liveOverlay']) {
       if (cam[key] != null && typeof cam[key] !== 'boolean') throw new Error(`camera "${name}": "${key}" must be true or false`);
+    }
+    if (cam.mode != null && !STREAM_MODES.includes(cam.mode)) {
+      throw new Error(`camera "${name}": "mode" must be one of ${STREAM_MODES.join(', ')}`);
+    }
+    if (cam.powerGuardPolicy != null && !['fallback-to-event', 'warn-only'].includes(cam.powerGuardPolicy)) {
+      throw new Error(`camera "${name}": "powerGuardPolicy" must be "fallback-to-event" or "warn-only"`);
+    }
+    if (cam.keyframeSeconds != null && (!Number.isInteger(cam.keyframeSeconds) || cam.keyframeSeconds < 1 || cam.keyframeSeconds > 10)) {
+      throw new Error(`camera "${name}": "keyframeSeconds" must be an integer between 1 and 10`);
+    }
+    if (cam.source != null) {
+      const sType = cam.source.type ?? 'p2p';
+      if (!SOURCE_TYPES.includes(sType)) {
+        throw new Error(`camera "${name}": "source.type" must be one of ${SOURCE_TYPES.join(', ')}`);
+      }
+      if (sType === 'rtsp') {
+        if (!cam.source.rtspUrl) throw new Error(`camera "${name}": "source.rtspUrl" is required for rtsp source`);
+        assertSafeStreamUrl(cam.source.rtspUrl);
+      }
+      if (sType === 'hb3-local' && cam.source.hb3Url) {
+        assertSafeStreamUrl(cam.source.hb3Url);
+      }
     }
     if (cam.motionInPictureMaxMs != null && !(Number.isFinite(cam.motionInPictureMaxMs) && cam.motionInPictureMaxMs > 0)) {
       throw new Error(`camera "${name}": "motionInPictureMaxMs" must be a number of milliseconds above 0 (e.g. 300000 for 5 minutes)`);

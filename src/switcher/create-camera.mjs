@@ -15,17 +15,35 @@ import { encodeJpeg } from '../video/ffmpeg.mjs';
 import { renderStateLoop } from '../overlay/index.mjs';
 import { AudioFeed } from '../audio/audio-feed.mjs';
 import { openLiveAudio } from '../audio/live-audio.mjs';
+import { createSourceAdapter } from '../sources/index.mjs';
 
-export function createCamera(settings, { config, bridge, log, time, tmpDir, hub }) {
+export function createCamera(settings, { config, bridge, log, time, tmpDir, hub, scheduler = null }) {
+  const sourceType = settings.source?.type ?? 'p2p';
+  const adapter = sourceType !== 'p2p'
+    ? createSourceAdapter(settings.source, { bridgeHttp: config.bridgeHttp, bridge, log })
+    : null;
   const streamUrl = (cam) => `${config.bridgeHttp}/stream/${cam.serial}`;
   const feed = new Feed({ maxLiveBacklog: (settings.fps ?? 15) * 2 });
   const camera = new Camera(settings, {
-    log, time, feed,
+    log, time, feed, scheduler,
     now: Date.now,
+    nowMono: () => performance.now(),
     offline: () => bridge.offline(),
     renderLoop: ({ cam, picture, view, codec }) => renderStateLoop({ cam, picture, view, codec, tmpDir }),
-    openLiveFeed: ({ cam, onFrame, onCodec, onClose }) =>
-      openLiveDecoder({ cam, url: streamUrl(cam), onFrame, onCodec, onClose, log }),
+    openLiveFeed: ({ cam, onFrame, onCodec, onClose }) => {
+      if (adapter) {
+        return adapter.start({
+          cam,
+          name: cam.name,
+          serial: cam.serial,
+          onFrame,
+          onCodec,
+          onClose: (info) => onClose(info?.code ?? (info?.graceful ? 0 : 1)),
+          onError: () => onClose(1),
+        });
+      }
+      return openLiveDecoder({ cam, url: streamUrl(cam), onFrame, onCodec, onClose, log });
+    },
     openPassthrough: ({ cam, codec, onFrame, onPicture, onThumbnail, onClose }) =>
       openPassthrough({ cam, url: streamUrl(cam), codec, onFrame, onPicture, onThumbnail, onClose, log }),
     createEncoder: ({ cam, getFrame, onFrame }) => new LiveEncoder({ cam, getFrame, onFrame, log }),
@@ -33,6 +51,7 @@ export function createCamera(settings, { config, bridge, log, time, tmpDir, hub 
       .catch((e) => log(cam.name, 'saving last frame failed:', e.message)),
     saveCodec: (cam, codec) => saveCodec(config.dataDir, cam, codec),
   });
+  camera.adapter = adapter;
   camera.codec = loadCodec(config.dataDir, camera);
   // Its Eufy mode, and since when (eufy-mode.mjs): "Disarmed · since 18:33".
   const modeMemory = eufyModeMemory(config.dataDir);
@@ -44,7 +63,15 @@ export function createCamera(settings, { config, bridge, log, time, tmpDir, hub 
   if (audio) {
     camera.deps.openLiveAudio = (cam) => openLiveAudio({ name: cam.name, url: `${config.bridgeHttp}/audio/${cam.serial}`, audioFeed: audio, log });
   }
-  camera.publisher = new Publisher({ name: camera.name, fps: camera.fps, feed, audio, log, publish: (o) => hub.publish(camera.name, o) });
+  camera.publisher = new Publisher({
+    name: camera.name,
+    fps: camera.fps,
+    feed,
+    audio,
+    log,
+    publish: (o) => hub.publish(camera.name, o),
+    onOutputFrame: ({ isPlaceholder }) => camera.freshness.noteOutputFrame({ isPlaceholder }),
+  });
   return camera;
 }
 
