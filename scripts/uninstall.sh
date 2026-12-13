@@ -8,14 +8,16 @@ set -euo pipefail
 INSTALL_DIR="/opt/eufy2protect"
 PURGE=false
 DRY_RUN=false
+NO_DOCKER=false
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/uninstall.sh [--dir /opt/eufy2protect] [--purge] [--dry-run]
+Usage: ./scripts/uninstall.sh [--dir /opt/eufy2protect] [--purge] [--no-docker] [--dry-run]
 
 Options:
   --dir <path>   Deployment directory (default: /opt/eufy2protect)
   --purge        Also delete persistent data, identities, and backups inside --dir
+  --no-docker    Skip docker compose down (for offline/filesystem cleanup)
   --dry-run      Show what would be removed without deleting anything
 EOF
 }
@@ -24,6 +26,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir) INSTALL_DIR="${2:?missing path}"; shift 2 ;;
     --purge) PURGE=true; shift ;;
+    --no-docker) NO_DOCKER=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -46,7 +49,7 @@ if [[ "${DRY_RUN}" == "true" ]]; then
   exit 0
 fi
 
-if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && [[ -f "${INSTALL_DIR}/compose.yaml" ]]; then
+if [[ "${NO_DOCKER}" != "true" ]] && command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && [[ -f "${INSTALL_DIR}/compose.yaml" ]]; then
   (cd "${INSTALL_DIR}" && docker compose down) || true
 fi
 

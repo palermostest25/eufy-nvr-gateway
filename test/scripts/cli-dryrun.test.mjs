@@ -68,22 +68,22 @@ describe('Operator scripts: dry runs, syntax, install/backup/update/rollback/uni
       );
 
       // 3. Apply pinned update (creates backup automatically).
-      const upd = await execFileAsync(join(ROOT, 'scripts/update.sh'), ['--dir', dir, '--image', 'ghcr.io/palermostest25/eufy-nvr-gateway:0.8.1-eufy2protect']);
+      const upd = await execFileAsync(join(ROOT, 'scripts/update.sh'), ['--dir', dir, '--image', 'ghcr.io/palermostest25/eufy-nvr-gateway:0.8.1-eufy2protect', '--no-restart']);
       assert.match(upd.stdout, /Pre-update backup created/);
       assert.match(readFileSync(join(dir, '.env'), 'utf8'), /EUFY2PROTECT_IMAGE=ghcr\.io\/palermostest25\/eufy-nvr-gateway:0\.8\.1-eufy2protect/);
 
       // 4. Rollback restores original image pin and preserves identities.
-      await execFileAsync(join(ROOT, 'scripts/rollback.sh'), ['--dir', dir, '--latest']);
+      await execFileAsync(join(ROOT, 'scripts/rollback.sh'), ['--dir', dir, '--latest', '--no-restart']);
       assert.match(readFileSync(join(dir, '.env'), 'utf8'), /EUFY2PROTECT_IMAGE=ghcr\.io\/palermostest25\/eufy-nvr-gateway:0\.8\.0-eufy2protect/);
       assert.match(readFileSync(join(dir, 'data/switcher/identities.json'), 'utf8'), /keep-me/);
 
       // 5. Default uninstall preserves persistent data & backups.
-      await execFileAsync(join(ROOT, 'scripts/uninstall.sh'), ['--dir', dir]);
+      await execFileAsync(join(ROOT, 'scripts/uninstall.sh'), ['--dir', dir, '--no-docker']);
       assert.equal(existsSync(join(dir, 'compose.yaml')), false);
       assert.equal(existsSync(join(dir, 'data/switcher/identities.json')), true);
 
       // 6. Explicit --purge removes the directory completely.
-      await execFileAsync(join(ROOT, 'scripts/uninstall.sh'), ['--dir', dir, '--purge']);
+      await execFileAsync(join(ROOT, 'scripts/uninstall.sh'), ['--dir', dir, '--purge', '--no-docker']);
       assert.equal(existsSync(dir), false);
     } finally {
       rmSync(tmp, { recursive: true, force: true });

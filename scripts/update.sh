@@ -9,10 +9,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="/opt/eufy2protect"
 NEW_IMAGE=""
 DRY_RUN=false
+NO_RESTART=false
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/update.sh --image <pinned-image-tag-or-digest> [--dir /opt/eufy2protect] [--dry-run]
+Usage: ./scripts/update.sh --image <pinned-image-tag-or-digest> [--dir /opt/eufy2protect] [--no-restart] [--dry-run]
 
 Example:
   ./scripts/update.sh --image ghcr.io/palermostest25/eufy-nvr-gateway:0.8.0-eufy2protect
@@ -24,6 +25,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir) INSTALL_DIR="${2:?missing path}"; shift 2 ;;
     --image) NEW_IMAGE="${2:?missing image}"; shift 2 ;;
+    --no-restart) NO_RESTART=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -68,9 +70,9 @@ fi
 chmod 600 "${TMP_ENV}"
 mv "${TMP_ENV}" "${ENV_FILE}"
 
-if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+if [[ "${NO_RESTART}" != "true" ]] && command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   (cd "${INSTALL_DIR}" && docker compose pull && docker compose up -d)
   echo "[update] Updated to ${NEW_IMAGE}. Rollback archive: ${BACKUP_FILE}"
 else
-  echo "[update] Updated ${ENV_FILE} to ${NEW_IMAGE} (Docker Compose not available to restart automatically)."
+  echo "[update] Updated ${ENV_FILE} to ${NEW_IMAGE} (restart skipped; rollback archive: ${BACKUP_FILE})."
 fi

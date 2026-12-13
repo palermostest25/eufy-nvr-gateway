@@ -7,11 +7,12 @@ set -euo pipefail
 INSTALL_DIR="/opt/eufy2protect"
 ARCHIVE=""
 DRY_RUN=false
+NO_RESTART=false
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/rollback.sh --archive <backup.tar.gz> [--dir /opt/eufy2protect] [--dry-run]
-       ./scripts/rollback.sh --latest [--dir /opt/eufy2protect] [--dry-run]
+Usage: ./scripts/rollback.sh --archive <backup.tar.gz> [--dir /opt/eufy2protect] [--no-restart] [--dry-run]
+       ./scripts/rollback.sh --latest [--dir /opt/eufy2protect] [--no-restart] [--dry-run]
 EOF
 }
 
@@ -21,6 +22,7 @@ while [[ $# -gt 0 ]]; do
     --dir) INSTALL_DIR="${2:?missing path}"; shift 2 ;;
     --archive) ARCHIVE="${2:?missing archive}"; shift 2 ;;
     --latest) USE_LATEST=true; shift ;;
+    --no-restart) NO_RESTART=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -50,7 +52,7 @@ if tar -tzf "${ARCHIVE}" | grep -Eq '(^/|^\.\./|/\.\./)'; then
   exit 1
 fi
 
-if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && [[ -f "${INSTALL_DIR}/compose.yaml" ]]; then
+if [[ "${NO_RESTART}" != "true" ]] && command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && [[ -f "${INSTALL_DIR}/compose.yaml" ]]; then
   (cd "${INSTALL_DIR}" && docker compose down) || true
 fi
 
@@ -58,7 +60,7 @@ umask 077
 tar -xzf "${ARCHIVE}" -C "${INSTALL_DIR}"
 [[ -f "${INSTALL_DIR}/.env" ]] && chmod 600 "${INSTALL_DIR}/.env"
 
-if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && [[ -f "${INSTALL_DIR}/compose.yaml" ]]; then
+if [[ "${NO_RESTART}" != "true" ]] && command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && [[ -f "${INSTALL_DIR}/compose.yaml" ]]; then
   (cd "${INSTALL_DIR}" && docker compose up -d)
 fi
 
